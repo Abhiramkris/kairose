@@ -16,8 +16,7 @@ ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS password_hash TEXT;
 INSERT INTO public.admins (email) VALUES
   ('kabhiram67@gmail.com'),
   ('admin@kairosegroup.com'),
-  ('info@kairosegroup.com'),
-  ('123@gmail.com')
+  ('info@kairosegroup.com')
 ON CONFLICT (email) DO NOTHING;
 
 -- 2. Admin OTPs Table
