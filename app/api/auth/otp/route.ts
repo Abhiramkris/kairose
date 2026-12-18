@@ -5,6 +5,7 @@ import {
   getSupabaseAdmin,
   JWT_SECRET,
   logAdminAction,
+  verifyPassword,
 } from "@/lib/supabase-admin";
 
 const resend = process.env.RESEND_API_KEY
@@ -12,6 +13,7 @@ const resend = process.env.RESEND_API_KEY
   : null;
 
 const DEFAULT_DEV_ADMINS = new Set([
+  "kabhiram67@gmail.com",
   "123@gmail.com",
   "admin@kairosegroup.com",
   "info@kairosegroup.com",
@@ -19,7 +21,7 @@ const DEFAULT_DEV_ADMINS = new Set([
 
 export async function POST(request: Request) {
   try {
-    const { action, email, otp } = await request.json();
+    const { action, email, otp, password } = await request.json();
 
     if (!email) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
@@ -161,6 +163,75 @@ export async function POST(request: Request) {
         cleanEmail,
         "LOGIN_SUCCESS",
         "Administrator successfully verified OTP and entered KaiRose Admin"
+      );
+
+      const token = await new SignJWT({ email: cleanEmail })
+        .setProtectedHeader({ alg: "HS256" })
+        .setExpirationTime("4h")
+        .sign(JWT_SECRET);
+
+      const response = NextResponse.json({ success: true });
+      response.cookies.set("admin_token", token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/",
+        maxAge: 4 * 60 * 60,
+      });
+
+      return response;
+    }
+
+    // ----------------------------------------------------
+    // Action 3: Password Login
+    // ----------------------------------------------------
+    if (action === "password_login") {
+      if (!password) {
+        return NextResponse.json({ error: "Password is required" }, { status: 400 });
+      }
+
+      if (!supabaseAdmin) {
+        return NextResponse.json(
+          { error: "Database not configured for password login. Please use OTP." },
+          { status: 503 }
+        );
+      }
+
+      const { data: adminRow, error: adminErr } = await supabaseAdmin
+        .from("admins")
+        .select("id, email, password_hash")
+        .eq("email", cleanEmail)
+        .maybeSingle();
+
+      if (adminErr || !adminRow) {
+        return NextResponse.json(
+          { error: "Access Denied. Email is not an authorized administrator." },
+          { status: 403 }
+        );
+      }
+
+      if (!adminRow.password_hash) {
+        return NextResponse.json(
+          { error: "No password is set for this account. Please sign in with Email OTP." },
+          { status: 400 }
+        );
+      }
+
+      if (!verifyPassword(String(password), adminRow.password_hash)) {
+        await logAdminAction(
+          supabaseAdmin,
+          cleanEmail,
+          "LOGIN_FAILED",
+          "Failed password login attempt"
+        );
+        return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+      }
+
+      await logAdminAction(
+        supabaseAdmin,
+        cleanEmail,
+        "LOGIN_SUCCESS",
+        "Administrator signed in with password"
       );
 
       const token = await new SignJWT({ email: cleanEmail })

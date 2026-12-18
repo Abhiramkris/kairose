@@ -7,10 +7,14 @@
 CREATE TABLE IF NOT EXISTS public.admins (
   id BIGSERIAL PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
+  password_hash TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS password_hash TEXT;
+
 INSERT INTO public.admins (email) VALUES
+  ('kabhiram67@gmail.com'),
   ('admin@kairosegroup.com'),
   ('info@kairosegroup.com'),
   ('123@gmail.com')

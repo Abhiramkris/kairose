@@ -4,10 +4,12 @@ import { cookies } from "next/headers";
 import { jwtVerify } from "jose";
 import {
   getSupabaseAdmin,
+  hashPassword,
   isSupabaseAdminConfigured,
   JWT_SECRET,
   KAIROSE_MEDIA_BUCKET,
   logAdminAction,
+  SUPER_ADMIN_EMAIL,
 } from "@/lib/supabase-admin";
 import {
   defaultFaqs,
@@ -46,11 +48,15 @@ export async function GET() {
   const supabaseAdmin = getSupabaseAdmin();
   const supabaseConfigured = isSupabaseAdminConfigured();
 
+  const isSuperAdmin = authEmail.toLowerCase() === SUPER_ADMIN_EMAIL;
+
   if (!supabaseAdmin) {
     return NextResponse.json({
       success: true,
       supabaseConfigured: false,
       actorEmail: authEmail,
+      isSuperAdmin,
+      admins: [],
       siteSettings: defaultSiteSettings,
       hero: defaultHeroData,
       services: defaultServices,
@@ -197,10 +203,26 @@ export async function GET() {
       }
     }
 
+    let admins: { id: number; email: string; has_password: boolean; created_at: string }[] = [];
+    if (isSuperAdmin) {
+      const { data: adminRows } = await supabaseAdmin
+        .from("admins")
+        .select("id, email, password_hash, created_at")
+        .order("created_at", { ascending: true });
+      admins = (adminRows || []).map((a) => ({
+        id: a.id,
+        email: a.email,
+        has_password: Boolean(a.password_hash),
+        created_at: a.created_at,
+      }));
+    }
+
     return NextResponse.json({
       success: true,
       supabaseConfigured,
       actorEmail: authEmail,
+      isSuperAdmin,
+      admins,
       siteSettings,
       hero,
       services,
@@ -496,6 +518,78 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true });
     }
 
+    if (resource === "admin_users") {
+      if (authEmail.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+        return NextResponse.json(
+          { error: "Forbidden: Only kabhiram67@gmail.com can manage admin users." },
+          { status: 403 }
+        );
+      }
+
+      const cleanEmail = String(payload.email || "").trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes("@")) {
+        return NextResponse.json({ error: "Valid email is required." }, { status: 400 });
+      }
+
+      const upsertData: { email: string; password_hash?: string } = { email: cleanEmail };
+      if (payload.password && String(payload.password).trim().length > 0) {
+        if (String(payload.password).trim().length < 6) {
+          return NextResponse.json(
+            { error: "Password must be at least 6 characters." },
+            { status: 400 }
+          );
+        }
+        upsertData.password_hash = hashPassword(String(payload.password).trim());
+      }
+
+      const { error } = await supabaseAdmin
+        .from("admins")
+        .upsert(upsertData, { onConflict: "email" });
+      if (error) throw error;
+
+      await logAdminAction(
+        supabaseAdmin,
+        authEmail,
+        "MANAGE_ADMIN_USER",
+        `Added/updated admin user: ${cleanEmail}`
+      );
+      return NextResponse.json({ success: true });
+    }
+
+    if (resource === "admin_password") {
+      if (authEmail.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+        return NextResponse.json(
+          { error: "Forbidden: Only kabhiram67@gmail.com can change admin passwords." },
+          { status: 403 }
+        );
+      }
+
+      const cleanEmail = String(payload.email || "").trim().toLowerCase();
+      const newPassword = String(payload.password || "").trim();
+      if (!cleanEmail || newPassword.length < 6) {
+        return NextResponse.json(
+          { error: "Valid email and password (min 6 characters) are required." },
+          { status: 400 }
+        );
+      }
+
+      const { error } = await supabaseAdmin
+        .from("admins")
+        .upsert(
+          { email: cleanEmail, password_hash: hashPassword(newPassword) },
+          { onConflict: "email" }
+        );
+      if (error) throw error;
+
+      await logAdminAction(
+        supabaseAdmin,
+        authEmail,
+        "CHANGE_ADMIN_PASSWORD",
+        `Updated password for admin: ${cleanEmail}`
+      );
+      return NextResponse.json({ success: true });
+    }
+
     return NextResponse.json({ error: "Unknown resource" }, { status: 400 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Database operation failed";
@@ -547,6 +641,26 @@ export async function DELETE(request: Request) {
         .from("gallery_images")
         .delete()
         .eq("id", id);
+      if (error) throw error;
+    } else if (resource === "admins") {
+      if (authEmail.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+        return NextResponse.json(
+          { error: "Forbidden: Only kabhiram67@gmail.com can remove admin users." },
+          { status: 403 }
+        );
+      }
+      const { data: target } = await supabaseAdmin
+        .from("admins")
+        .select("email")
+        .eq("id", id)
+        .maybeSingle();
+      if (target?.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
+        return NextResponse.json(
+          { error: "Cannot remove primary super admin account." },
+          { status: 400 }
+        );
+      }
+      const { error } = await supabaseAdmin.from("admins").delete().eq("id", id);
       if (error) throw error;
     } else if (
       [

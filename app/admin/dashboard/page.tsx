@@ -26,6 +26,7 @@ import {
   Phone,
   Mail,
   MessageCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { SupabasePhotoUpload } from "@/components/admin/SupabasePhotoUpload";
 import { WebsiteCmsEditor } from "@/components/admin/WebsiteCmsEditor";
@@ -52,6 +53,7 @@ type TabId =
   | "gallery"
   | "testimonials"
   | "subscribers"
+  | "users"
   | "logs";
 
 interface GalleryRow {
@@ -62,6 +64,13 @@ interface GalleryRow {
   description: string;
   filename: string;
   aspect_ratio: number;
+  created_at: string;
+}
+
+interface AdminUserRow {
+  id: number;
+  email: string;
+  has_password: boolean;
   created_at: string;
 }
 
@@ -94,6 +103,10 @@ export default function AdminDashboardPage() {
   const [saving, setSaving] = useState(false);
   const [supabaseConfigured, setSupabaseConfigured] = useState(true);
   const [actorEmail, setActorEmail] = useState("admin@kairosegroup.com");
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [admins, setAdmins] = useState<AdminUserRow[]>([]);
+  const [newUserForm, setNewUserForm] = useState({ email: "", password: "" });
+  const [passwordForm, setPasswordForm] = useState({ email: "", password: "" });
   const [notification, setNotification] = useState<{
     msg: string;
     isError: boolean;
@@ -210,6 +223,8 @@ export default function AdminDashboardPage() {
 
       setSupabaseConfigured(Boolean(data.supabaseConfigured));
       if (data.actorEmail) setActorEmail(data.actorEmail);
+      setIsSuperAdmin(Boolean(data.isSuperAdmin));
+      setAdmins(data.admins || []);
       if (data.stats) setStats(data.stats);
       if (data.siteSettings) setSiteSettings(data.siteSettings);
       if (data.cmsSchema) setCmsSchema(data.cmsSchema);
@@ -308,6 +323,9 @@ export default function AdminDashboardPage() {
     { id: "gallery", label: "Media Gallery", icon: ImageIcon },
     { id: "testimonials", label: "Reviews & FAQs", icon: MessageSquareQuote },
     { id: "subscribers", label: "Subscribers", icon: Users },
+    ...(isSuperAdmin
+      ? [{ id: "users" as TabId, label: "Users & Passwords", icon: ShieldCheck }]
+      : []),
     { id: "logs", label: "Activity Logs", icon: Activity },
   ];
 
@@ -1566,7 +1584,162 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* ==================== 9. ACTIVITY LOGS TAB ==================== */}
+        {/* ==================== 9. USERS & PASSWORDS TAB (SUPER ADMIN ONLY) ==================== */}
+        {activeTab === "users" && isSuperAdmin && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 space-y-6">
+              {/* Add Admin User */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const ok = await saveResource(
+                    "admin_users",
+                    newUserForm,
+                    `Admin user ${newUserForm.email} added!`
+                  );
+                  if (ok) setNewUserForm({ email: "", password: "" });
+                }}
+                className="bg-[#FAF6F0] border border-black/10 rounded-[4px] p-6 space-y-4"
+              >
+                <h3 className="font-cradley text-xl text-[#452702] uppercase">
+                  Add Admin User
+                </h3>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#452702] mb-1">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={newUserForm.email}
+                    onChange={(e) =>
+                      setNewUserForm({ ...newUserForm, email: e.target.value })
+                    }
+                    placeholder="colleague@kairosegroup.com"
+                    className="w-full bg-white border border-black/15 px-3 py-2 text-sm rounded-[2px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#452702] mb-1">
+                    Initial Password (Optional, min 6 chars)
+                  </label>
+                  <input
+                    type="password"
+                    minLength={6}
+                    value={newUserForm.password}
+                    onChange={(e) =>
+                      setNewUserForm({ ...newUserForm, password: e.target.value })
+                    }
+                    placeholder="Leave blank for OTP-only login"
+                    className="w-full bg-white border border-black/15 px-3 py-2 text-sm rounded-[2px]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full py-2.5 bg-[#452702] hover:bg-[#5D3503] text-white text-xs font-semibold uppercase tracking-wider rounded-[2px] cursor-pointer disabled:opacity-50"
+                >
+                  Add Admin User
+                </button>
+              </form>
+
+              {/* Change Password */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const ok = await saveResource(
+                    "admin_password",
+                    passwordForm,
+                    `Password updated for ${passwordForm.email}!`
+                  );
+                  if (ok) setPasswordForm({ email: "", password: "" });
+                }}
+                className="bg-[#FAF6F0] border border-black/10 rounded-[4px] p-6 space-y-4"
+              >
+                <h3 className="font-cradley text-xl text-[#452702] uppercase">
+                  Change Admin Password
+                </h3>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#452702] mb-1">
+                    Select Admin Account
+                  </label>
+                  <select
+                    required
+                    value={passwordForm.email}
+                    onChange={(e) =>
+                      setPasswordForm({ ...passwordForm, email: e.target.value })
+                    }
+                    className="w-full bg-white border border-black/15 px-3 py-2 text-sm rounded-[2px]"
+                  >
+                    <option value="">Select admin email...</option>
+                    {admins.map((a) => (
+                      <option key={a.id} value={a.email}>
+                        {a.email}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#452702] mb-1">
+                    New Password (min 6 chars)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={passwordForm.password}
+                    onChange={(e) =>
+                      setPasswordForm({ ...passwordForm, password: e.target.value })
+                    }
+                    placeholder="Enter new password"
+                    className="w-full bg-white border border-black/15 px-3 py-2 text-sm rounded-[2px]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full py-2.5 bg-[#452702] hover:bg-[#5D3503] text-white text-xs font-semibold uppercase tracking-wider rounded-[2px] cursor-pointer disabled:opacity-50"
+                >
+                  Update Password
+                </button>
+              </form>
+            </div>
+
+            {/* Authorized Admins List */}
+            <div className="lg:col-span-7 space-y-4">
+              <h3 className="font-cradley text-2xl text-[#452702] uppercase">
+                Authorized Admin Users ({admins.length})
+              </h3>
+              <div className="bg-[#FAF6F0] border border-black/10 rounded-[4px] divide-y divide-black/10">
+                {admins.map((adm) => (
+                  <div
+                    key={adm.id}
+                    className="px-5 py-4 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-[#452702]">{adm.email}</p>
+                      <p className="text-[11px] text-[#7E4E15] mt-0.5">
+                        {adm.has_password ? "OTP + Password enabled" : "OTP-only login"}
+                        {adm.email === "kabhiram67@gmail.com" ? " • Super Admin" : ""}
+                      </p>
+                    </div>
+                    {adm.email !== "kabhiram67@gmail.com" && (
+                      <button
+                        type="button"
+                        onClick={() => deleteResource("admins", adm.id, adm.email)}
+                        className="text-red-700 hover:underline font-semibold cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== 10. ACTIVITY LOGS TAB ==================== */}
         {activeTab === "logs" && (
           <div className="space-y-4">
             <h2 className="font-cradley text-2xl text-[#452702] uppercase">

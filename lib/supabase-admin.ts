@@ -1,6 +1,24 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import crypto from "crypto";
 
 export const KAIROSE_MEDIA_BUCKET = "kairose-media";
+export const SUPER_ADMIN_EMAIL = "kabhiram67@gmail.com";
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(":");
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  const keyBuf = Buffer.from(keyHex, "hex");
+  const derivedBuf = crypto.scryptSync(password, salt, 64);
+  if (keyBuf.length !== derivedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+}
 
 export const JWT_SECRET = new TextEncoder().encode(
   process.env.JWT_SECRET || "kairose_luxury_interiors_secret_key_2026"

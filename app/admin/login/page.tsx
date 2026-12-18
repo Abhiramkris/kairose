@@ -8,7 +8,9 @@ import { ArrowLeft, ShieldCheck, KeyRound, Mail } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const [authMode, setAuthMode] = useState<"otp" | "password">("otp");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"email" | "otp">("email");
   const [loading, setLoading] = useState(false);
@@ -71,6 +73,34 @@ export default function AdminLoginPage() {
     }
   };
 
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg("");
+
+    try {
+      const res = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "password_login", email, password }),
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        setSuccess(true);
+        setTimeout(() => {
+          router.push("/admin/dashboard");
+        }, 900);
+      } else {
+        setErrorMsg(data.error || "Invalid email or password.");
+      }
+    } catch {
+      setErrorMsg("Login failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="w-full min-h-screen bg-[#F8F1E8] flex items-center justify-center py-16 px-5 font-montserrat">
       <div className="w-full max-w-md bg-[#FAF6F0] border border-black/15 p-8 sm:p-12 shadow-2xl relative text-center rounded-[4px]">
@@ -126,7 +156,81 @@ export default function AdminLoginPage() {
               Access Approved. Entering KaiRose Workspace...
             </div>
           </div>
-        ) : step === "email" ? (
+        ) : (
+          <div className="space-y-6">
+            {/* Auth Mode Toggle */}
+            <div className="grid grid-cols-2 border border-black/15 rounded-[2px] p-1 bg-white">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("otp");
+                  setErrorMsg("");
+                }}
+                className={`py-2 text-[11px] font-semibold uppercase tracking-wider rounded-[2px] transition-colors cursor-pointer ${
+                  authMode === "otp"
+                    ? "bg-[#452702] text-white"
+                    : "text-[#221E1B]/70 hover:text-[#452702]"
+                }`}
+              >
+                Email OTP
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("password");
+                  setErrorMsg("");
+                }}
+                className={`py-2 text-[11px] font-semibold uppercase tracking-wider rounded-[2px] transition-colors cursor-pointer ${
+                  authMode === "password"
+                    ? "bg-[#452702] text-white"
+                    : "text-[#221E1B]/70 hover:text-[#452702]"
+                }`}
+              >
+                Password
+              </button>
+            </div>
+
+            {authMode === "password" ? (
+              <form onSubmit={handlePasswordLogin} className="space-y-5 text-left">
+                <div className="space-y-2">
+                  <label className="text-[11px] font-bold tracking-widest text-[#452702] uppercase flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-[#7E4E15]" />
+                    Administrator Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="kabhiram67@gmail.com"
+                    className="w-full border border-black/15 text-sm px-4 py-3 text-[#221E1B] placeholder:text-[#221E1B]/35 focus:outline-none focus:border-[#452702] rounded-[2px] bg-white"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] font-bold tracking-widest text-[#452702] uppercase flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-[#7E4E15]" />
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full border border-black/15 text-sm px-4 py-3 text-[#221E1B] placeholder:text-[#221E1B]/35 focus:outline-none focus:border-[#452702] rounded-[2px] bg-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-[#452702] hover:bg-[#5D3503] text-white text-xs font-semibold tracking-[0.18em] uppercase py-3.5 transition-colors disabled:opacity-50 cursor-pointer rounded-[2px]"
+                >
+                  {loading ? "Signing In..." : "Sign In with Password"}
+                </button>
+              </form>
+            ) : step === "email" ? (
           <form onSubmit={handleRequestOtp} className="space-y-5 text-left">
             <div className="space-y-2">
               <label className="text-[11px] font-bold tracking-widest text-[#452702] uppercase flex items-center gap-1.5">
@@ -193,6 +297,8 @@ export default function AdminLoginPage() {
               </button>
             </div>
           </form>
+        )}
+          </div>
         )}
       </div>
     </div>
